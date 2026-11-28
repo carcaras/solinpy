@@ -10,3 +10,6 @@ build/
 .mypy_cache/
 
 scripts/
+# Solana keypairs (private keys) - never commit
+my-wallet.json
+*-keypair.json
