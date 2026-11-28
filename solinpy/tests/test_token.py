@@ -118,3 +118,34 @@ def test_send_token_transfer_skips_receiver_ata_creation_when_present(
     mock_message.assert_called_once_with(["transfer-ix"], sender.pubkey())
     mock_transaction.assert_called_once_with([sender], "message", Hash.from_string(blockhash))
     client.send_transaction.assert_called_once_with("signed-tx")
+
+
+def test_send_token_transfer_with_real_client_sends_base64() -> None:
+    """Regressão: o cliente real exige base64; um Mock() aceitava o objeto Transaction cru."""
+    import base64
+
+    from solinpy.client.client import SolanaRPCClient
+    from solinpy.client.entities import RPCConfig
+    from solinpy.client.rpc_mock import RPCMockTransport
+
+    transport = RPCMockTransport()
+    transport.queue_result("getAccountInfo", {"value": {"lamports": 1}})
+    transport.queue_result(
+        "getLatestBlockhash", {"value": {"blockhash": str(Hash.default())}}
+    )
+    transport.queue_result("sendTransaction", "real-client-sig")
+    client = SolanaRPCClient(RPCConfig(max_retries=0), transport=transport)
+
+    sig = send_token_transfer(
+        client=client,
+        sender_keypair=Keypair(),
+        destination_wallet=str(Keypair().pubkey()),
+        token_mint=str(Keypair().pubkey()),
+        amount=25,
+        decimals=6,
+    )
+
+    assert sig == "real-client-sig"
+    sent = transport.requests[-1]
+    assert sent["method"] == "sendTransaction"
+    base64.b64decode(sent["params"][0], validate=True)
