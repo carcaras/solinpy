@@ -99,6 +99,27 @@ Envia uma transação assinada. `tx_base64` aceita uma string já codificada em 
 - `TypeError` — `tx_base64` não é `str`, `bytes`, `Transaction` nem `VersionedTransaction`
 - `RPCError` — erro retornado pelo nó ou falha de rede após todos os retries
 
+#### `request_airdrop(address: str | Pubkey, lamports: int) → str`
+
+Chama `requestAirdrop` e retorna a assinatura do airdrop. **Não aguarda confirmação** e só faz sentido em devnet/testnet (na mainnet o nó não distribui SOL; um erro retornado pelo RPC vira `RPCError`).
+
+> **Atenção:** não confunda com `solinpy.utils.airdrop.request_airdrop` (alias de `create_airdrop`), que valida o `cluster` (só `devnet`/`testnet`), pede o airdrop **e espera** até o status `confirmed`/`finalized`, retornando um dict com `signature` e `balance`.
+
+**Retorna:** signature do airdrop (string).
+
+#### `get_signature_statuses(signatures: list[str]) → list[dict | None]`
+
+Chama `getSignatureStatuses` e retorna um item por assinatura, na mesma ordem. O item é `None` quando o nó ainda não conhece a assinatura; caso contrário é o dict do RPC (com `confirmationStatus`, `err`, etc.).
+
+```python
+sig = client.request_airdrop("EnderecoDaCarteira...", 1_000_000_000)
+status = client.get_signature_statuses([sig])[0]
+if status is not None:
+    print(status["confirmationStatus"])
+```
+
+O `SolanaAsyncRPCClient` expõe os mesmos dois métodos (use `await`).
+
 ## Resolução de Endpoints
 
 | Cluster | URL |

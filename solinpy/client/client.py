@@ -210,6 +210,27 @@ class SolanaRPCClient:
         )
         return str(resp["result"])
 
+    def request_airdrop(self, address: Union[str, Pubkey], lamports: int) -> str:
+        """Solicita um airdrop de SOL (apenas devnet/testnet) e retorna a assinatura.
+
+        Não aguarda confirmação; para isso use ``solinpy.utils.airdrop.create_airdrop``
+        ou acompanhe com ``get_signature_statuses``.
+        """
+        sanitized_address = _normalize_address(address)
+        resp = self._call(
+            "requestAirdrop",
+            [sanitized_address, lamports],
+            {"address": sanitized_address, "lamports": lamports},
+        )
+        return str(resp["result"])
+
+    def get_signature_statuses(self, signatures: List[str]) -> List[Optional[Dict[str, Any]]]:
+        """Retorna o status de cada assinatura (``None`` quando ainda não é conhecida pelo nó)."""
+        resp = self._call(
+            "getSignatureStatuses", [list(signatures)], {"signatures": len(signatures)}
+        )
+        return cast(List[Optional[Dict[str, Any]]], resp["result"]["value"])
+
     def get_balance(self, address: str) -> int:
         """
         Returns the account balance in Lamports.

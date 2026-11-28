@@ -136,6 +136,7 @@ solinpy/
 
 - `devnet` and `testnet` are the safest networks to get started.
 - `request_airdrop` and `create_airdrop` only make sense on those networks.
+- `solinpy.utils.airdrop.request_airdrop` requests the airdrop and waits for confirmation. The lower-level `client.request_airdrop(address, lamports)` only sends the request and returns the signature; poll it with `client.get_signature_statuses([signature])` (an item is `None` while the node doesn't know the signature yet).
 - `send_token_transfer` assumes you already have the token mint and the recipient's wallet address.
 
 ## Contributing

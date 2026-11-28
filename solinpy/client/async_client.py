@@ -180,6 +180,26 @@ class SolanaAsyncRPCClient:
         )
         return str(resp["result"])
 
+    async def request_airdrop(self, address: Union[str, Pubkey], lamports: int) -> str:
+        """Solicita um airdrop de SOL (apenas devnet/testnet) e retorna a assinatura.
+
+        Não aguarda confirmação; acompanhe com ``get_signature_statuses``.
+        """
+        sanitized_address = _normalize_address(address)
+        resp = await self._call(
+            "requestAirdrop",
+            [sanitized_address, lamports],
+            {"address": sanitized_address, "lamports": lamports},
+        )
+        return str(resp["result"])
+
+    async def get_signature_statuses(self, signatures: List[str]) -> List[Optional[Dict[str, Any]]]:
+        """Retorna o status de cada assinatura (``None`` quando ainda não é conhecida pelo nó)."""
+        resp = await self._call(
+            "getSignatureStatuses", [list(signatures)], {"signatures": len(signatures)}
+        )
+        return cast(List[Optional[Dict[str, Any]]], resp["result"]["value"])
+
     async def get_balance(self, address: Union[str, Pubkey]) -> int:
         """Retorna o saldo da conta em Lamports."""
         sanitized_address = _normalize_address(address)

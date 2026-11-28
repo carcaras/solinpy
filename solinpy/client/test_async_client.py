@@ -74,3 +74,18 @@ class TestSolanaAsyncRPCClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sig, "sig-async")
         sent = self.mock_client.post.call_args.kwargs["json"]
         self.assertEqual(sent["params"][0], base64.b64encode(bytes(tx)).decode())
+
+    async def test_request_airdrop_and_signature_statuses(self):
+        addr = "4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ"
+        self.mock_client.post.side_effect = [
+            self._mock_response({"result": "airdrop-sig"}),
+            self._mock_response({"result": {"value": [None]}}),
+        ]
+
+        self.assertEqual(await self.client.request_airdrop(addr, 1_000), "airdrop-sig")
+        self.assertEqual(await self.client.get_signature_statuses(["airdrop-sig"]), [None])
+
+        first, second = (c.kwargs["json"] for c in self.mock_client.post.call_args_list)
+        self.assertEqual(first["method"], "requestAirdrop")
+        self.assertEqual(first["params"], [addr, 1_000])
+        self.assertEqual(second["params"], [["airdrop-sig"]])
