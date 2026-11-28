@@ -166,9 +166,7 @@ class SolanaAsyncRPCClient:
 
         return AccountInfoResult(val)
 
-    async def send_transaction(
-        self, tx_base64: SendableTransaction, max_retries: int = 5
-    ) -> str:
+    async def send_transaction(self, tx_base64: SendableTransaction, max_retries: int = 5) -> str:
         """Envia uma transação assinada e retorna a assinatura.
 
         ``tx_base64`` pode ser a string base64, os bytes serializados ou o próprio

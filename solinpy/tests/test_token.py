@@ -130,9 +130,7 @@ def test_send_token_transfer_with_real_client_sends_base64() -> None:
 
     transport = RPCMockTransport()
     transport.queue_result("getAccountInfo", {"value": {"lamports": 1}})
-    transport.queue_result(
-        "getLatestBlockhash", {"value": {"blockhash": str(Hash.default())}}
-    )
+    transport.queue_result("getLatestBlockhash", {"value": {"blockhash": str(Hash.default())}})
     transport.queue_result("sendTransaction", "real-client-sig")
     client = SolanaRPCClient(RPCConfig(max_retries=0), transport=transport)
 
