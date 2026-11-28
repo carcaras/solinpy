@@ -2,14 +2,22 @@
 
 Publishing to PyPI is automated by [`.github/workflows/publish.yml`](.github/workflows/publish.yml). Maintainers decide **when** a release is warranted; the workflow takes care of the rest.
 
-## When to release
+## Release types
 
-Cut a release for changes users should get, for example:
+We follow [semantic versioning](https://semver.org/). There are two kinds of release:
 
-- **Security fixes.** Release as soon as the fix is merged.
-- **Significant updates:** new public API, bug fixes that affect users, or dependency changes.
+| Release | Contains | Version bump | Example |
+|---|---|---|---|
+| **Major update** | New features (new public API, new modules, new capabilities), usually together with bug fixes | **Minor**: `0.X.0` | `0.1.8` → `0.2.0` |
+| **Minor / security update** | Only bug fixes, security fixes and derived changes (docs, dependency bumps, internal refactors), with no new features | **Patch**: `0.x.Y` | `0.2.0` → `0.2.1` |
 
-Use [semantic versioning](https://semver.org/). While the SDK is `0.x`, bump the minor version for breaking changes and the patch version for everything else.
+How to decide:
+
+- If the release adds **anything new to the public API**, it's a major update (minor bump), even when most of the changes are fixes.
+- **Security fixes** ship as a patch release as soon as the fix is merged. Don't wait to bundle them with other changes.
+- **Breaking changes**, such as removing or renaming public API or dropping a dependency that users may rely on, also need a minor bump while the SDK is `0.x`. Call them out in the release notes. Prefer deprecating first (see `solinpy.client.execptions`), and remove the old API in a later minor release.
+
+Release notes should group changes under **Added**, **Fixed**, **Security**, **Deprecated** and **Removed**, and call out any dependency changes.
 
 ## How to release
 
