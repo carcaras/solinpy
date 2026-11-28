@@ -121,7 +121,7 @@ Todas as exceções são encapsuladas em `RPCError`, que contém a causa origina
 | **Erro RPC não-retryable** (ex: `-32600 Invalid Request`) | Propagado imediatamente — sem retry |
 
 ```python
-from solinpy.client.execptions import RPCError
+from solinpy.client.exceptions import RPCError
 
 try:
     client.get_health()
@@ -213,7 +213,7 @@ OK
 solinpy/client/
 ├── client.py        # SolanaRPCClient
 ├── entities.py      # RPCConfig
-├── execptions.py    # RPCError
+├── exceptions.py    # RPCError
 └── test_client.py   # Testes unitários
 ```
 

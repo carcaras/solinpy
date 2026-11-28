@@ -5,7 +5,7 @@ import httpx
 from solders.pubkey import Pubkey
 
 from solinpy.client.entities import RPCConfig
-from solinpy.client.execptions import RPCError
+from solinpy.client.exceptions import RPCError
 from solinpy.client.client import (
     BlockhashResult,
     SendableTransaction,

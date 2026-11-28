@@ -8,7 +8,7 @@ from typing import Optional, Dict, Any, Callable, List, Union, cast
 from solders.pubkey import Pubkey
 from solders.transaction import Transaction, VersionedTransaction
 from solinpy.client.entities import RPCConfig
-from solinpy.client.execptions import RPCError
+from solinpy.client.exceptions import RPCError
 
 SendableTransaction = Union[str, bytes, Transaction, VersionedTransaction]
 
