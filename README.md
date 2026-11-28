@@ -148,3 +148,5 @@ pytest
 python -m ruff check .
 python -m mypy solinpy
 ```
+
+Maintainers: see [RELEASING.md](https://github.com/carcaras/solinpy/blob/main/RELEASING.md) for how releases are published to PyPI.

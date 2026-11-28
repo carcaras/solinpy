@@ -1,0 +1,99 @@
+name: Publish to PyPI
+
+# Runs when a maintainer publishes a GitHub Release (e.g. tag v0.1.9).
+# Deciding *whether* a change deserves a release (a significant update or a
+# security fix) is a human decision; everything after that is automated.
+# Pre-releases are ignored.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Verify, test and build
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure the release commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points to ${GITHUB_SHA}, which is not on main. Release from a commit merged into main."
+            exit 1
+          fi
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install . build twine
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Type check (mypy)
+        run: mypy solinpy
+
+      - name: Run tests
+        run: pytest -q solinpy
+
+      - name: Build wheel and sdist
+        run: python -m build
+
+      - name: Ensure the tag matches the built package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if [ ! -f "dist/solinpy-${version}.tar.gz" ]; then
+            echo "::error::Tag ${TAG} expects version ${version}, but the build produced: $(ls dist)"
+            echo "::error::Bump 'version' in pyproject.toml in a PR, merge it, then tag that merge commit."
+            exit 1
+          fi
+
+      - name: Check package metadata
+        run: twine check --strict dist/*
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/solinpy/
+    permissions:
+      id-token: write  # OIDC token for PyPI Trusted Publishing (no API token stored)
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
