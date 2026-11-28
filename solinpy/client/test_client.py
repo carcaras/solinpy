@@ -86,6 +86,17 @@ class TestSolanaRPCClient(unittest.TestCase):
         self.assertEqual(payload["params"][1]["encoding"], "base64")
         self.assertEqual(payload["params"][1]["maxRetries"], 5)
 
+    def test_get_token_accounts_by_owner_accepts_pubkey(self):
+        from solders.pubkey import Pubkey
+
+        owner = Pubkey.from_string("4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ")
+        transport = RPCMockTransport()
+        transport.queue_result("getTokenAccountsByOwner", {"value": []})
+        client = SolanaRPCClient(self.config, transport=transport)
+
+        self.assertEqual(client.get_token_accounts_by_owner(owner), [])
+        self.assertEqual(transport.requests[0]["params"][0], str(owner))
+
     def test_get_transaction_history_payload_and_result(self):
         history = [
             {
