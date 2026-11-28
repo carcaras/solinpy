@@ -181,9 +181,7 @@ class SolanaAsyncRPCClient:
         )
         return str(resp["result"])
 
-    async def get_signature_statuses(
-        self, signatures: List[str]
-    ) -> List[Optional[Dict[str, Any]]]:
+    async def get_signature_statuses(self, signatures: List[str]) -> List[Optional[Dict[str, Any]]]:
         """Retorna o status de cada assinatura (``None`` quando ainda não é conhecida pelo nó)."""
         resp = await self._call(
             "getSignatureStatuses", [list(signatures)], {"signatures": len(signatures)}
