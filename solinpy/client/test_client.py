@@ -86,6 +86,22 @@ class TestSolanaRPCClient(unittest.TestCase):
         self.assertEqual(payload["params"][1]["encoding"], "base64")
         self.assertEqual(payload["params"][1]["maxRetries"], 5)
 
+    def test_request_airdrop_and_signature_statuses(self):
+        addr = "4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ"
+        transport = RPCMockTransport()
+        transport.queue_result("requestAirdrop", "airdrop-sig")
+        transport.queue_result(
+            "getSignatureStatuses", {"value": [{"confirmationStatus": "confirmed"}, None]}
+        )
+        client = SolanaRPCClient(self.config, transport=transport)
+
+        self.assertEqual(client.request_airdrop(addr, 1_000), "airdrop-sig")
+        statuses = client.get_signature_statuses(["airdrop-sig", "unknown"])
+
+        self.assertEqual(statuses, [{"confirmationStatus": "confirmed"}, None])
+        self.assertEqual(transport.requests[0]["params"], [addr, 1_000])
+        self.assertEqual(transport.requests[1]["params"], [["airdrop-sig", "unknown"]])
+
     def test_get_transaction_history_payload_and_result(self):
         history = [
             {

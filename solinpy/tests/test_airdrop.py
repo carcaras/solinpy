@@ -1,162 +1,114 @@
+from typing import Iterator
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import MagicMock, patch
 from solders.keypair import Keypair
 
+from solinpy.client.client import SolanaRPCClient
+from solinpy.client.entities import RPCConfig
+from solinpy.client.rpc_mock import RPCMockTransport
 from solinpy.utils.airdrop import create_airdrop, request_airdrop
 
 
+def _status(confirmation: str) -> dict:
+    return {"value": [{"confirmationStatus": confirmation, "err": None}]}
+
+
+@pytest.fixture
+def transport() -> Iterator[RPCMockTransport]:
+    """Faz create_airdrop usar o cliente real com respostas RPC simuladas."""
+    mock_transport = RPCMockTransport()
+
+    def build_client(config: RPCConfig) -> SolanaRPCClient:
+        return SolanaRPCClient(config, transport=mock_transport)
+
+    with patch("solinpy.utils.airdrop.SolanaRPCClient", side_effect=build_client):
+        yield mock_transport
+
+
+def _methods(transport: RPCMockTransport) -> list:
+    return [req["method"] for req in transport.requests]
+
+
 class TestRequestAirdrop:
-    """Testes para a função request_airdrop."""
+    """Testes para create_airdrop / request_airdrop."""
 
-    def test_create_airdrop_devnet_success(self) -> None:
-        """Testa solicitação via create_airdrop com sucesso."""
+    def test_create_airdrop_devnet_success(self, transport: RPCMockTransport) -> None:
         keypair = Keypair()
+        transport.queue_result("requestAirdrop", "fake_signature_create")
+        transport.queue_result("getSignatureStatuses", _status("confirmed"))
+        transport.queue_result("getBalance", {"value": 1_000_000_000})
 
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
+        result = create_airdrop(keypair, cluster="devnet")
 
-            mock_client._call.side_effect = [
-                {"result": "fake_signature_create"},
-                {"result": {"value": [{"confirmationStatus": "confirmed", "err": None}]}},
-                {"result": {"value": 1_000_000_000}},
-            ]
+        assert result == {
+            "signature": "fake_signature_create",
+            "confirmed": True,
+            "balance": 1_000_000_000,
+        }
+        assert _methods(transport) == ["requestAirdrop", "getSignatureStatuses", "getBalance"]
 
-            result = create_airdrop(keypair, cluster="devnet")
-
-            assert result["signature"] == "fake_signature_create"
-            assert result["confirmed"] is True
-            assert result["balance"] == 1_000_000_000
-
-    def test_airdrop_devnet_success(self) -> None:
-        """Testa solicitação de airdrop na devnet com sucesso."""
+    def test_airdrop_devnet_sends_expected_params(self, transport: RPCMockTransport) -> None:
         keypair = Keypair()
+        transport.queue_result("requestAirdrop", "fake_signature_123")
+        transport.queue_result("getSignatureStatuses", _status("confirmed"))
+        transport.queue_result("getBalance", {"value": 1_000_000_000})
 
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
+        result = request_airdrop(keypair, cluster="devnet")
 
-            mock_client._call.side_effect = [
-                {"result": "fake_signature_123"},
-                {"result": {"value": [{"confirmationStatus": "confirmed", "err": None}]}},
-                {"result": {"value": 1_000_000_000}},
-            ]
+        assert result["signature"] == "fake_signature_123"
+        assert transport.requests[0]["params"] == [str(keypair.pubkey()), 1_000_000_000]
+        assert transport.requests[1]["params"] == [["fake_signature_123"]]
+        assert transport.requests[2]["params"] == [str(keypair.pubkey())]
 
-            result = request_airdrop(keypair, cluster="devnet")
+    def test_airdrop_testnet_finalized(self, transport: RPCMockTransport) -> None:
+        transport.queue_result("requestAirdrop", "fake_signature_456")
+        transport.queue_result("getSignatureStatuses", _status("finalized"))
+        transport.queue_result("getBalance", {"value": 2_000_000_000})
 
-            assert result["signature"] == "fake_signature_123"
-            assert result["confirmed"] is True
-            assert result["balance"] == 1_000_000_000
+        result = request_airdrop(Keypair(), cluster="testnet")
 
-            mock_client._call.assert_any_call(
-                "requestAirdrop", [str(keypair.pubkey()), 1_000_000_000]
-            )
-
-    def test_airdrop_testnet_success(self) -> None:
-        """Testa solicitação de airdrop na testnet com sucesso."""
-        keypair = Keypair()
-
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
-
-            mock_client._call.side_effect = [
-                {"result": "fake_signature_456"},
-                {"result": {"value": [{"confirmationStatus": "finalized", "err": None}]}},
-                {"result": {"value": 2_000_000_000}},
-            ]
-
-            result = request_airdrop(keypair, cluster="testnet")
-
-            assert result["signature"] == "fake_signature_456"
-            assert result["confirmed"] is True
-            assert result["balance"] == 2_000_000_000
+        assert result["confirmed"] is True
+        assert result["balance"] == 2_000_000_000
 
     def test_airdrop_invalid_cluster(self) -> None:
-        """Testa se ValueError é levantado para clusters inválidos."""
-        keypair = Keypair()
-
         with pytest.raises(ValueError) as exc_info:
-            request_airdrop(keypair, cluster="mainnet")
+            request_airdrop(Keypair(), cluster="mainnet")
 
         assert "devnet" in str(exc_info.value)
         assert "testnet" in str(exc_info.value)
 
-    def test_airdrop_custom_lamports(self) -> None:
-        """Testa solicitação de airdrop com quantidade customizada de lamports."""
+    def test_airdrop_custom_lamports(self, transport: RPCMockTransport) -> None:
         keypair = Keypair()
         custom_lamports = 500_000_000
+        transport.queue_result("requestAirdrop", "fake_signature_789")
+        transport.queue_result("getSignatureStatuses", _status("confirmed"))
+        transport.queue_result("getBalance", {"value": custom_lamports})
 
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
+        result = request_airdrop(keypair, cluster="devnet", lamports=custom_lamports)
 
-            mock_client._call.side_effect = [
-                {"result": "fake_signature_789"},
-                {"result": {"value": [{"confirmationStatus": "confirmed", "err": None}]}},
-                {"result": {"value": custom_lamports}},
-            ]
+        assert result["balance"] == custom_lamports
+        assert transport.requests[0]["params"] == [str(keypair.pubkey()), custom_lamports]
 
-            result = request_airdrop(keypair, cluster="devnet", lamports=custom_lamports)
+    def test_airdrop_timeout_error(self, transport: RPCMockTransport) -> None:
+        transport.queue_result("requestAirdrop", "fake_signature_timeout")
+        for _ in range(20):
+            transport.queue_result("getSignatureStatuses", {"value": [None]})
 
-            assert result["confirmed"] is True
-            assert result["balance"] == custom_lamports
+        with pytest.raises(TimeoutError) as exc_info:
+            request_airdrop(Keypair(), cluster="devnet", timeout=0.1, poll_interval=0.02)
 
-            mock_client._call.assert_any_call(
-                "requestAirdrop", [str(keypair.pubkey()), custom_lamports]
-            )
+        assert "não foi confirmado" in str(exc_info.value)
+        assert "getBalance" not in _methods(transport)
 
-    def test_airdrop_timeout_error(self) -> None:
-        """Testa se TimeoutError é levantado quando o airdrop não é confirmado."""
-        keypair = Keypair()
+    def test_airdrop_polling_until_confirmed(self, transport: RPCMockTransport) -> None:
+        transport.queue_result("requestAirdrop", "fake_signature_polling")
+        transport.queue_result("getSignatureStatuses", {"value": [None]})
+        transport.queue_result("getSignatureStatuses", _status("processed"))
+        transport.queue_result("getSignatureStatuses", _status("confirmed"))
+        transport.queue_result("getBalance", {"value": 1_000_000_000})
 
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
+        result = request_airdrop(Keypair(), cluster="devnet", timeout=5.0, poll_interval=0.01)
 
-            mock_client._call.side_effect = [
-                {"result": "fake_signature_timeout"},
-                {"result": {"value": [None]}},
-                {"result": {"value": [None]}},
-                {"result": {"value": [None]}},
-            ]
-
-            with pytest.raises(TimeoutError) as exc_info:
-                request_airdrop(
-                    keypair,
-                    cluster="devnet",
-                    timeout=0.1,
-                    poll_interval=0.05,
-                )
-
-            assert "não foi confirmado" in str(exc_info.value)
-
-    def test_airdrop_polling_until_confirmed(self) -> None:
-        """Testa que a função faz polling até o airdrop ser confirmado."""
-        keypair = Keypair()
-        call_count = 0
-
-        def mock_call(method: str, params: list = None) -> dict:
-            nonlocal call_count
-            call_count += 1
-
-            if method == "requestAirdrop":
-                return {"result": "fake_signature_polling"}
-            elif method == "getSignatureStatuses":
-                if call_count < 4:
-                    return {"result": {"value": [{"confirmationStatus": "processed"}]}}
-                else:
-                    return {"result": {"value": [{"confirmationStatus": "confirmed"}]}}
-            elif method == "getBalance":
-                return {"result": {"value": 1_000_000_000}}
-            return {}
-
-        with patch("solinpy.utils.airdrop.SolanaRPCClient") as mock_client_cls:
-            mock_client = MagicMock()
-            mock_client_cls.return_value = mock_client
-            mock_client._call.side_effect = mock_call
-
-            result = request_airdrop(keypair, cluster="devnet", timeout=5.0, poll_interval=0.05)
-
-            assert result["confirmed"] is True
-            assert call_count >= 4
+        assert result["confirmed"] is True
+        assert _methods(transport).count("getSignatureStatuses") == 3
