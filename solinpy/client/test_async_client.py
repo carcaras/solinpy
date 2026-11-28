@@ -1,6 +1,11 @@
+import base64
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 import httpx
+from solders.hash import Hash
+from solders.keypair import Keypair
+from solders.message import Message
+from solders.transaction import Transaction
 
 from solinpy.client.entities import RPCConfig
 from solinpy.client.async_client import SolanaAsyncRPCClient
@@ -58,6 +63,17 @@ class TestSolanaAsyncRPCClient(unittest.IsolatedAsyncioTestCase):
         info = await self.client.get_account_info(addr)
         self.assertIsNotNone(info.value)
         self.assertEqual(info.value["lamports"], 10000)
+
+    async def test_send_transaction_encodes_solders_transaction(self):
+        payer = Keypair()
+        tx = Transaction([payer], Message([], payer.pubkey()), Hash.default())
+        self.mock_client.post.return_value = self._mock_response({"result": "sig-async"})
+
+        sig = await self.client.send_transaction(tx)
+
+        self.assertEqual(sig, "sig-async")
+        sent = self.mock_client.post.call_args.kwargs["json"]
+        self.assertEqual(sent["params"][0], base64.b64encode(bytes(tx)).decode())
 
     async def test_request_airdrop_and_signature_statuses(self):
         addr = "4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ"

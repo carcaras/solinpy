@@ -6,7 +6,13 @@ from solders.pubkey import Pubkey
 
 from solinpy.client.entities import RPCConfig
 from solinpy.client.execptions import RPCError
-from solinpy.client.client import _normalize_address, _json_safe, BlockhashResult
+from solinpy.client.client import (
+    BlockhashResult,
+    SendableTransaction,
+    _encode_transaction,
+    _json_safe,
+    _normalize_address,
+)
 
 
 class SolanaAsyncRPCClient:
@@ -160,11 +166,17 @@ class SolanaAsyncRPCClient:
 
         return AccountInfoResult(val)
 
-    async def send_transaction(self, tx_base64: str, max_retries: int = 5) -> str:
+    async def send_transaction(self, tx_base64: SendableTransaction, max_retries: int = 5) -> str:
+        """Envia uma transação assinada e retorna a assinatura.
+
+        ``tx_base64`` pode ser a string base64, os bytes serializados ou o próprio
+        ``Transaction``/``VersionedTransaction`` do solders.
+        """
+        encoded = _encode_transaction(tx_base64)
         resp = await self._call(
             "sendTransaction",
-            [tx_base64, {"encoding": "base64", "maxRetries": max_retries}],
-            {"tx_size": len(tx_base64), "max_retries": max_retries},
+            [encoded, {"encoding": "base64", "maxRetries": max_retries}],
+            {"tx_size": len(encoded), "max_retries": max_retries},
         )
         return str(resp["result"])
 

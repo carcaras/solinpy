@@ -1,3 +1,4 @@
+import base64
 import json
 import random
 import time
@@ -5,13 +6,34 @@ import urllib.request
 import urllib.error
 from typing import Optional, Dict, Any, Callable, List, Union, cast
 from solders.pubkey import Pubkey
+from solders.transaction import Transaction, VersionedTransaction
 from solinpy.client.entities import RPCConfig
 from solinpy.client.execptions import RPCError
+
+SendableTransaction = Union[str, bytes, Transaction, VersionedTransaction]
 
 
 def _normalize_address(address: Union[str, Pubkey]) -> str:
     """Converte Pubkey ou string para uma string limpa de endereço."""
     return str(address).strip()
+
+
+def _encode_transaction(tx: SendableTransaction) -> str:
+    """Converte a transação para a string base64 exigida pelo método sendTransaction.
+
+    Aceita uma string já codificada em base64, os bytes serializados da transação
+    ou um objeto ``Transaction``/``VersionedTransaction`` do solders.
+    """
+    if isinstance(tx, str):
+        return tx
+    if isinstance(tx, (Transaction, VersionedTransaction)):
+        tx = bytes(tx)
+    if isinstance(tx, (bytes, bytearray)):
+        return base64.b64encode(bytes(tx)).decode("ascii")
+    raise TypeError(
+        "send_transaction espera uma string base64, bytes serializados ou um "
+        f"Transaction/VersionedTransaction do solders; recebido: {type(tx).__name__}"
+    )
 
 
 def _json_safe(params: Any) -> Any:
@@ -174,11 +196,17 @@ class SolanaRPCClient:
 
         return AccountInfoResult(val)
 
-    def send_transaction(self, tx_base64: str, max_retries: int = 5) -> str:
+    def send_transaction(self, tx_base64: SendableTransaction, max_retries: int = 5) -> str:
+        """Envia uma transação assinada e retorna a assinatura.
+
+        ``tx_base64`` pode ser a string base64, os bytes serializados ou o próprio
+        ``Transaction``/``VersionedTransaction`` do solders.
+        """
+        encoded = _encode_transaction(tx_base64)
         resp = self._call(
             "sendTransaction",
-            [tx_base64, {"encoding": "base64", "maxRetries": max_retries}],
-            {"tx_size": len(tx_base64), "max_retries": max_retries},
+            [encoded, {"encoding": "base64", "maxRetries": max_retries}],
+            {"tx_size": len(encoded), "max_retries": max_retries},
         )
         return str(resp["result"])
 

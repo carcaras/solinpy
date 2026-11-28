@@ -56,8 +56,8 @@ status = client.get_health()  # → "ok"
 # Obter blockhash recente
 blockhash = client.get_latest_blockhash()  # → "8xYz...abc"
 
-# Enviar transação
-tx_id = client.send_transaction("base64encoded_tx")  # → "5sig..."
+# Enviar transação (string base64, bytes serializados ou Transaction do solders)
+tx_id = client.send_transaction(tx)  # → "5sig..."
 ```
 
 ### Endpoint customizado
@@ -87,13 +87,17 @@ Chama o método `getHealth` do nó. Retorna `"ok"` se o nó estiver operacional.
 
 Retorna o blockhash mais recente. O parâmetro `commitment` aceita `"processed"`, `"confirmed"` ou `"finalized"`.
 
-#### `send_transaction(tx_base64: str, max_retries: int = 5) → str`
+#### `send_transaction(tx_base64: SendableTransaction, max_retries: int = 5) → str`
 
-Envia uma transação codificada em base64. O `max_retries` é o parâmetro do protocolo Solana — quantas vezes o nó deve tentar reenviar a transação.
+Envia uma transação assinada. `tx_base64` aceita uma string já codificada em base64, os `bytes` serializados da transação ou um objeto `Transaction`/`VersionedTransaction` do `solders` (codificado em base64 internamente). O nome do parâmetro foi mantido por compatibilidade com chamadas por keyword. O `max_retries` é o parâmetro do protocolo Solana — quantas vezes o nó deve tentar reenviar a transação.
 
 > **Atenção:** este `max_retries` é diferente do `max_retries` do `RPCConfig`. O primeiro é do protocolo Solana (lado do servidor), o segundo é do cliente (lado da rede).
 
 **Retorna:** signature da transação (string).
+
+**Exceções:**
+- `TypeError` — `tx_base64` não é `str`, `bytes`, `Transaction` nem `VersionedTransaction`
+- `RPCError` — erro retornado pelo nó ou falha de rede após todos os retries
 
 #### `request_airdrop(address: str | Pubkey, lamports: int) → str`
 
