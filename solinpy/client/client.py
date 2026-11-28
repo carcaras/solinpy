@@ -6,7 +6,7 @@ import urllib.error
 from typing import Optional, Dict, Any, Callable, Union
 from solders.pubkey import Pubkey
 from solinpy.client.entities import RPCConfig
-from solinpy.client.execptions import RPCError
+from solinpy.client.exceptions import RPCError
 
 
 def _normalize_address(address: Union[str, Pubkey]) -> str:

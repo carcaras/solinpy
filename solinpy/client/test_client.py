@@ -4,7 +4,7 @@ import json
 import urllib.error
 from .client import SolanaRPCClient
 from .rpc_mock import RPCMockTransport
-from .execptions import RPCError
+from .exceptions import RPCError
 from .entities import RPCConfig
 
 
