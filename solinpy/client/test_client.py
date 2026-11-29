@@ -1,10 +1,17 @@
+import base64
 import unittest
 from unittest.mock import patch, MagicMock
 import json
 import urllib.error
+
+from solders.hash import Hash
+from solders.keypair import Keypair
+from solders.message import Message
+from solders.transaction import Transaction
+
 from .client import SolanaRPCClient
 from .rpc_mock import RPCMockTransport
-from .execptions import RPCError
+from .exceptions import RPCError
 from .entities import RPCConfig
 
 
@@ -85,6 +92,54 @@ class TestSolanaRPCClient(unittest.TestCase):
         self.assertEqual(payload["params"][0], "base64payload==")
         self.assertEqual(payload["params"][1]["encoding"], "base64")
         self.assertEqual(payload["params"][1]["maxRetries"], 5)
+
+    def test_send_transaction_encodes_solders_transaction_and_bytes(self):
+        payer = Keypair()
+        msg = Message([], payer.pubkey())
+        tx = Transaction([payer], msg, Hash.default())
+        expected = base64.b64encode(bytes(tx)).decode()
+
+        transport = RPCMockTransport()
+        transport.queue_result("sendTransaction", "sig-obj")
+        transport.queue_result("sendTransaction", "sig-bytes")
+        client = SolanaRPCClient(self.config, transport=transport)
+
+        self.assertEqual(client.send_transaction(tx), "sig-obj")
+        self.assertEqual(client.send_transaction(bytes(tx)), "sig-bytes")
+        self.assertEqual(transport.requests[0]["params"][0], expected)
+        self.assertEqual(transport.requests[1]["params"][0], expected)
+
+    def test_send_transaction_rejects_unsupported_type(self):
+        client = SolanaRPCClient(self.config, transport=RPCMockTransport())
+        with self.assertRaises(TypeError):
+            client.send_transaction(12345)  # type: ignore[arg-type]
+
+    def test_request_airdrop_and_signature_statuses(self):
+        addr = "4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ"
+        transport = RPCMockTransport()
+        transport.queue_result("requestAirdrop", "airdrop-sig")
+        transport.queue_result(
+            "getSignatureStatuses", {"value": [{"confirmationStatus": "confirmed"}, None]}
+        )
+        client = SolanaRPCClient(self.config, transport=transport)
+
+        self.assertEqual(client.request_airdrop(addr, 1_000), "airdrop-sig")
+        statuses = client.get_signature_statuses(["airdrop-sig", "unknown"])
+
+        self.assertEqual(statuses, [{"confirmationStatus": "confirmed"}, None])
+        self.assertEqual(transport.requests[0]["params"], [addr, 1_000])
+        self.assertEqual(transport.requests[1]["params"], [["airdrop-sig", "unknown"]])
+
+    def test_get_token_accounts_by_owner_accepts_pubkey(self):
+        from solders.pubkey import Pubkey
+
+        owner = Pubkey.from_string("4ND3y8d4Q6r3QJ6VwY2w2TnY4A2D6dYj3q3p8eQmB9QZ")
+        transport = RPCMockTransport()
+        transport.queue_result("getTokenAccountsByOwner", {"value": []})
+        client = SolanaRPCClient(self.config, transport=transport)
+
+        self.assertEqual(client.get_token_accounts_by_owner(owner), [])
+        self.assertEqual(transport.requests[0]["params"][0], str(owner))
 
     def test_get_transaction_history_payload_and_result(self):
         history = [

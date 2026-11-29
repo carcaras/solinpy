@@ -6,7 +6,7 @@ from solders.pubkey import Pubkey
 from solinpy.client.client import SolanaRPCClient
 from solinpy.client.entities import RPCConfig
 from solinpy.client.rpc_mock import RPCMockTransport
-from solinpy.client.execptions import (
+from solinpy.client.exceptions import (
     RPCError,
     _format_context,
     _friendly_rpc_message,
@@ -224,3 +224,16 @@ def test_decode_account_data_fallback_paths() -> None:
     mint_fallback = decode_account_data(b"short", program_type="spl_token_mint")
     assert mint_fallback["program"] == "raw"
     assert mint_fallback["encoding"] == "bytes"
+
+
+def test_legacy_execptions_module_is_deprecated_alias() -> None:
+    import importlib
+    import sys
+
+    from solinpy.client.exceptions import RPCError as NewRPCError
+
+    sys.modules.pop("solinpy.client.execptions", None)
+    with pytest.warns(DeprecationWarning, match="solinpy.client.exceptions"):
+        legacy = importlib.import_module("solinpy.client.execptions")
+
+    assert legacy.RPCError is NewRPCError

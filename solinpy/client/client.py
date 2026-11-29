@@ -1,17 +1,39 @@
+import base64
 import json
 import random
 import time
 import urllib.request
 import urllib.error
-from typing import Optional, Dict, Any, Callable, Union
+from typing import Optional, Dict, Any, Callable, List, Union, cast
 from solders.pubkey import Pubkey
+from solders.transaction import Transaction, VersionedTransaction
 from solinpy.client.entities import RPCConfig
-from solinpy.client.execptions import RPCError
+from solinpy.client.exceptions import RPCError
+
+SendableTransaction = Union[str, bytes, Transaction, VersionedTransaction]
 
 
 def _normalize_address(address: Union[str, Pubkey]) -> str:
     """Converte Pubkey ou string para uma string limpa de endereço."""
     return str(address).strip()
+
+
+def _encode_transaction(tx: SendableTransaction) -> str:
+    """Converte a transação para a string base64 exigida pelo método sendTransaction.
+
+    Aceita uma string já codificada em base64, os bytes serializados da transação
+    ou um objeto ``Transaction``/``VersionedTransaction`` do solders.
+    """
+    if isinstance(tx, str):
+        return tx
+    if isinstance(tx, (Transaction, VersionedTransaction)):
+        tx = bytes(tx)
+    if isinstance(tx, (bytes, bytearray)):
+        return base64.b64encode(bytes(tx)).decode("ascii")
+    raise TypeError(
+        "send_transaction espera uma string base64, bytes serializados ou um "
+        f"Transaction/VersionedTransaction do solders; recebido: {type(tx).__name__}"
+    )
 
 
 def _json_safe(params: Any) -> Any:
@@ -62,11 +84,13 @@ class SolanaRPCClient:
         return urls.get(self.cfg.cluster, urls["devnet"])
 
     def _calc_backoff(self, attempt: int) -> float:
-        delay = min(self.cfg.base_delay * (2**attempt), self.cfg.max_delay)
+        delay = min(self.cfg.base_delay * (2.0**attempt), self.cfg.max_delay)
         jitter = random.uniform(0, delay * 0.5)
         return delay + jitter
 
-    def _is_retryable(self, exc: Optional[Exception], rpc_error: Optional[dict] = None) -> bool:
+    def _is_retryable(
+        self, exc: Optional[Exception], rpc_error: Optional[Dict[str, Any]] = None
+    ) -> bool:
         if isinstance(exc, urllib.error.HTTPError):
             return exc.code in self.cfg.retryable_http_codes
         if isinstance(exc, (urllib.error.URLError, ConnectionError, OSError, TimeoutError)):
@@ -76,14 +100,14 @@ class SolanaRPCClient:
         return False
 
     def _raise_rpc_error(
-        self, method: str, rpc_error: dict, context: Optional[Dict[str, Any]] = None
+        self, method: str, rpc_error: Dict[str, Any], context: Optional[Dict[str, Any]] = None
     ) -> None:
         raise RPCError.from_rpc_error(method, rpc_error, context=context)
 
     def _call(
         self,
         method: str,
-        params: Optional[list] = None,
+        params: Optional[List[Any]] = None,
         context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         self._request_id += 1
@@ -103,7 +127,7 @@ class SolanaRPCClient:
         for attempt in range(self.cfg.max_retries + 1):
             try:
                 with self._transport(req, timeout=self.cfg.timeout) as resp:
-                    body = json.loads(resp.read())
+                    body: Dict[str, Any] = json.loads(resp.read())
                     if "error" in body:
                         err = body["error"]
                         if self._is_retryable(None, rpc_error=err):
@@ -148,7 +172,7 @@ class SolanaRPCClient:
         ) from last_exc
 
     def get_health(self) -> str:
-        return self._call("getHealth")["result"]
+        return str(self._call("getHealth")["result"])
 
     def get_latest_blockhash(self, commitment: str = "confirmed") -> BlockhashResult:
         resp = self._call(
@@ -172,13 +196,40 @@ class SolanaRPCClient:
 
         return AccountInfoResult(val)
 
-    def send_transaction(self, tx_base64: str, max_retries: int = 5) -> str:
+    def send_transaction(self, tx_base64: SendableTransaction, max_retries: int = 5) -> str:
+        """Envia uma transação assinada e retorna a assinatura.
+
+        ``tx_base64`` pode ser a string base64, os bytes serializados ou o próprio
+        ``Transaction``/``VersionedTransaction`` do solders.
+        """
+        encoded = _encode_transaction(tx_base64)
         resp = self._call(
             "sendTransaction",
-            [tx_base64, {"encoding": "base64", "maxRetries": max_retries}],
-            {"tx_size": len(tx_base64), "max_retries": max_retries},
+            [encoded, {"encoding": "base64", "maxRetries": max_retries}],
+            {"tx_size": len(encoded), "max_retries": max_retries},
         )
-        return resp["result"]
+        return str(resp["result"])
+
+    def request_airdrop(self, address: Union[str, Pubkey], lamports: int) -> str:
+        """Solicita um airdrop de SOL (apenas devnet/testnet) e retorna a assinatura.
+
+        Não aguarda confirmação; para isso use ``solinpy.utils.airdrop.create_airdrop``
+        ou acompanhe com ``get_signature_statuses``.
+        """
+        sanitized_address = _normalize_address(address)
+        resp = self._call(
+            "requestAirdrop",
+            [sanitized_address, lamports],
+            {"address": sanitized_address, "lamports": lamports},
+        )
+        return str(resp["result"])
+
+    def get_signature_statuses(self, signatures: List[str]) -> List[Optional[Dict[str, Any]]]:
+        """Retorna o status de cada assinatura (``None`` quando ainda não é conhecida pelo nó)."""
+        resp = self._call(
+            "getSignatureStatuses", [list(signatures)], {"signatures": len(signatures)}
+        )
+        return cast(List[Optional[Dict[str, Any]]], resp["result"]["value"])
 
     def get_balance(self, address: str) -> int:
         """
@@ -192,15 +243,15 @@ class SolanaRPCClient:
         """
         sanitized_address = _normalize_address(address)
         resp = self._call("getBalance", [sanitized_address], {"address": sanitized_address})
-        return resp["result"]["value"]
+        return int(resp["result"]["value"])
 
-    def get_token_accounts_by_owner(self, address: str | Pubkey) -> list[Dict[str, Any]]:
+    def get_token_accounts_by_owner(self, address: Union[str, Pubkey]) -> List[Dict[str, Any]]:
         """
         Returns the list of SPL token accounts associated with an address.
         """
         TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 
-        sanitized_address = address.strip()
+        sanitized_address = _normalize_address(address)
 
         params = [
             sanitized_address,
@@ -209,7 +260,7 @@ class SolanaRPCClient:
         ]
 
         resp = self._call("getTokenAccountsByOwner", params, {"address": sanitized_address})
-        return resp["result"]["value"]
+        return cast(List[Dict[str, Any]], resp["result"]["value"])
 
     def get_sol_balance(self, address: str) -> float:
         """
@@ -225,7 +276,7 @@ class SolanaRPCClient:
         # 1 SOL is equivalent to 1,000,000,000 Lamports
         return lamports / 1_000_000_000
 
-    def get_token_balances(self, address: str) -> list[dict]:
+    def get_token_balances(self, address: str) -> List[Dict[str, Any]]:
         """
         Retrieves a simplified list of token balances for a given address.
         """
@@ -277,4 +328,4 @@ class SolanaRPCClient:
                 "commitment": commitment,
             },
         )
-        return resp["result"]
+        return cast(List[Dict[str, Any]], resp["result"])

@@ -10,3 +10,8 @@ build/
 .mypy_cache/
 
 scripts/
+# Local-only brand assets (logo) - not published
+.assets/
+# Solana keypairs (private keys) - never commit
+my-wallet.json
+*-keypair.json

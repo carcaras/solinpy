@@ -5,8 +5,14 @@ import httpx
 from solders.pubkey import Pubkey
 
 from solinpy.client.entities import RPCConfig
-from solinpy.client.execptions import RPCError
-from solinpy.client.client import _normalize_address, _json_safe, BlockhashResult
+from solinpy.client.exceptions import RPCError
+from solinpy.client.client import (
+    BlockhashResult,
+    SendableTransaction,
+    _encode_transaction,
+    _json_safe,
+    _normalize_address,
+)
 
 
 class SolanaAsyncRPCClient:
@@ -37,7 +43,7 @@ class SolanaAsyncRPCClient:
         return urls.get(self.cfg.cluster, urls["devnet"])
 
     def _calc_backoff(self, attempt: int) -> float:
-        delay = min(self.cfg.base_delay * (2**attempt), self.cfg.max_delay)
+        delay = min(self.cfg.base_delay * (2.0**attempt), self.cfg.max_delay)
         jitter = random.uniform(0, delay * 0.5)
         return delay + jitter
 
@@ -160,13 +166,39 @@ class SolanaAsyncRPCClient:
 
         return AccountInfoResult(val)
 
-    async def send_transaction(self, tx_base64: str, max_retries: int = 5) -> str:
+    async def send_transaction(self, tx_base64: SendableTransaction, max_retries: int = 5) -> str:
+        """Envia uma transação assinada e retorna a assinatura.
+
+        ``tx_base64`` pode ser a string base64, os bytes serializados ou o próprio
+        ``Transaction``/``VersionedTransaction`` do solders.
+        """
+        encoded = _encode_transaction(tx_base64)
         resp = await self._call(
             "sendTransaction",
-            [tx_base64, {"encoding": "base64", "maxRetries": max_retries}],
-            {"tx_size": len(tx_base64), "max_retries": max_retries},
+            [encoded, {"encoding": "base64", "maxRetries": max_retries}],
+            {"tx_size": len(encoded), "max_retries": max_retries},
         )
         return str(resp["result"])
+
+    async def request_airdrop(self, address: Union[str, Pubkey], lamports: int) -> str:
+        """Solicita um airdrop de SOL (apenas devnet/testnet) e retorna a assinatura.
+
+        Não aguarda confirmação; acompanhe com ``get_signature_statuses``.
+        """
+        sanitized_address = _normalize_address(address)
+        resp = await self._call(
+            "requestAirdrop",
+            [sanitized_address, lamports],
+            {"address": sanitized_address, "lamports": lamports},
+        )
+        return str(resp["result"])
+
+    async def get_signature_statuses(self, signatures: List[str]) -> List[Optional[Dict[str, Any]]]:
+        """Retorna o status de cada assinatura (``None`` quando ainda não é conhecida pelo nó)."""
+        resp = await self._call(
+            "getSignatureStatuses", [list(signatures)], {"signatures": len(signatures)}
+        )
+        return cast(List[Optional[Dict[str, Any]]], resp["result"]["value"])
 
     async def get_balance(self, address: Union[str, Pubkey]) -> int:
         """Retorna o saldo da conta em Lamports."""

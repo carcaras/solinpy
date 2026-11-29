@@ -37,4 +37,4 @@ jobs:
         run: mypy solinpy
 
       - name: Run tests
-        run: pytest -q
+        run: pytest solinpy -q

@@ -1,5 +1,5 @@
 import time
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from solders.keypair import Keypair
 
@@ -14,7 +14,7 @@ def request_airdrop(
     timeout: float = 60.0,
     poll_interval: float = 2.0,
     custom_endpoint: Optional[str] = None,
-) -> dict:
+) -> Dict[str, Any]:
     """
     Backward-compatible alias para create_airdrop.
 
@@ -37,7 +37,7 @@ def create_airdrop(
     timeout: float = 60.0,
     poll_interval: float = 2.0,
     custom_endpoint: Optional[str] = None,
-) -> dict:
+) -> Dict[str, Any]:
     """
     Solicita um airdrop de SOL para uma carteira em ambientes de teste (devnet ou testnet).
 
@@ -79,25 +79,21 @@ def create_airdrop(
     config = RPCConfig(cluster=cluster, custom_endpoint=custom_endpoint)
     client = SolanaRPCClient(config)
 
-    pub_key = keypair.pubkey()
+    address = str(keypair.pubkey())
 
-    signature = client._call("requestAirdrop", [str(pub_key), lamports])["result"]
+    signature = client.request_airdrop(address, lamports)
 
     start_time = time.time()
     while time.time() - start_time < timeout:
-        resp = client._call("getSignatureStatuses", [[signature]])
-        statuses = resp.get("result", {}).get("value", [])
+        statuses = client.get_signature_statuses([signature])
+        status = statuses[0] if statuses else None
 
-        if statuses and statuses[0] is not None:
-            status = statuses[0]
-            if status.get("confirmationStatus") in ("confirmed", "finalized"):
-                balance_resp = client._call("getBalance", [str(pub_key)])
-                balance = balance_resp["result"]["value"]
-                return {
-                    "signature": signature,
-                    "confirmed": True,
-                    "balance": balance,
-                }
+        if status is not None and status.get("confirmationStatus") in ("confirmed", "finalized"):
+            return {
+                "signature": signature,
+                "confirmed": True,
+                "balance": client.get_balance(address),
+            }
 
         time.sleep(poll_interval)
 
