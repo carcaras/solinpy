@@ -163,7 +163,7 @@ solinpy/
 ## Contributing
 
 ```bash
-pip install -r requirements.txt && pip install -e .
+pip install -e ".[dev]"
 ruff check .
 mypy solinpy
 pytest solinpy -q     # pass the path; a bare `pytest` also collects the local scripts/ folder
